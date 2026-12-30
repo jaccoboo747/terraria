@@ -51,7 +51,9 @@ function stationItems(station) {
 }
 
 /* Recept, ktorý len "rozoberá" späť (napr. Wood z Wood Platform), do stromu nepatrí. */
-const isReverse = (r) => r.ings.some(([ing]) => recipesFor(ing).some((x) => !isTransmute(x) && x.ings.some(([n]) => n === r.result)));
+// z dvojice „tam a späť“ je rozoberaním ten smer, ktorý dáva menší výnos (4 steny → 1 blok)
+const isReverse = (r) => r.ings.some(([ing, q]) => recipesFor(ing).some((x) => !isTransmute(x)
+  && x.ings.some(([n, p]) => n === r.result && r.amount / q <= x.amount / p)));
 function mainRecipe(name, path) {
   if (NATURAL[name]) return null;
   const ok = recipesFor(name).filter((r) => !isTransmute(r) && !r.ings.some(([n]) => path.has(n)) && !isReverse(r));
@@ -68,9 +70,9 @@ function shortHint(name) {
   if (r) return 'vyrobíš: ' + stationSk(r.station);
   if (it.shop) return `kúpiš: ${it.shop[0][0]} (${it.shop[0][1]})`;
   // mimikovia a debny sú až náhradný zdroj – truhlica je praktickejšia rada
-  const common = it.drop?.filter(([who]) => !/Mimic|Crate/.test(who));
+  const common = it.drop?.filter(([who, , , note]) => !/Mimic|Crate/.test(who) && !note?.includes('nesie v sebe'));
   if (it.chest && !common?.length) return 'truhlica: ' + it.chest[0][0];
-  if (it.drop) { const d = (common?.length ? common : it.drop)[0]; return `padá z: ${d[0]} ${d[1] || ''}${it.drop.length > 1 ? ` +${it.drop.length - 1}` : ''}`; }
+  if (it.drop) { const d = (common?.length ? common : it.drop)[0]; if (d[3]?.includes('nesie v sebe')) return 'môže ho mať v sebe slime'; return `${/Chest|Crate/.test(d[0]) ? 'nájdeš v' : 'padá z'}: ${d[0]} ${d[1] || ''}${it.drop.length > 1 ? ` +${it.drop.length - 1}` : ''}`; }
   if (it.chest) return 'truhlica: ' + it.chest[0][0];
   if (/ Banner$/.test(name)) return 'za 50 zabitých nepriateľov daného druhu';
   if (/Music Box/.test(name)) return 'nahraj hudbu prázdnou Music Box';
@@ -369,7 +371,7 @@ const views = {
       ${nat ? `<div class="card">🌍 ${esc(nat)}</div>` : ''}
       ${craft.map((r) => recipeCard(r)).join('')}
       ${it.shop ? `<div class="card"><h4>🪙 Kúpiš u NPC</h4>${it.shop.map(([who, price, cond]) => `<p>${linkMob(who)} – <b>${esc(price)}</b>${cond ? `<br><small>${esc(cond)}</small>` : ''}</p>`).join('')}</div>` : ''}
-      ${it.drop ? `<div class="card"><h4>💀 Padá z</h4>${it.drop.slice(0, 40).map(([who, rate, qty, note]) => `<div class="drop"><span>${linkAny(who)}${note ? ` <small>(${esc(note)})</small>` : ''}</span><span>${qty && qty !== '1' ? esc(qty) + '× · ' : ''}<b>${esc(rate)}</b></span></div>`).join('')}</div>` : ''}
+      ${it.drop ? `<div class="card"><h4>💀 Padá z / nájdeš v</h4>${it.drop.slice(0, 40).map(([who, rate, qty, note]) => `<div class="drop"><span>${linkAny(who)}${note ? ` <small>(${esc(note)})</small>` : ''}</span><span>${qty && qty !== '1' ? esc(qty) + '× · ' : ''}<b>${esc(rate)}</b></span></div>`).join('')}</div>` : ''}
       ${it.chest ? `<div class="card"><h4>🧰 V truhliciach</h4>${it.chest.map(([place, chance]) => `<div class="drop"><span>${esc(place)}</span><b>${esc(chance)}</b></div>`).join('')}</div>` : ''}
       ${other.length ? `<details class="more"><summary>✨ Shimmer a premeny (${other.length})</summary>${other.map((r) => recipeCard(r)).join('')}</details>` : ''}
       ${/ Banner$/.test(name) ? '<div class="card">🚩 Banner dostaneš za každých 50 zabitých nepriateľov daného druhu.</div>' : ''}

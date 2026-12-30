@@ -1,5 +1,5 @@
 // Offline režim. Pri každej zmene súborov zvýš VERSION.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/guides.js', 'js/sk.js', 'js/natural.js', 'data/data.json', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

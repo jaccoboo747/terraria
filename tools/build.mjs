@@ -114,10 +114,13 @@ const addSrc = (name, key, row) => {
   const list = (items[i][key] ||= []);
   if (!list.some((x) => x[0] === row[0] && x[1] === row[1])) list.push(row);
 };
+// Slimes: okrem Gelu padajú veci len vtedy, keď ich slime nesie v sebe
+const CARRIED = 'keď ho slime nesie v sebe';
+const carried = (who, item) => who === 'Slimes' && item !== 'Gel';
 function firstParagraph($) {
   let out = '';
   $('.mw-parser-output').first().children('p').each((_, p) => {
-    const t = squash($(p).text());
+    const t = squash($(p).text().replace(/\s*\([\s/]*\)/g, '')); // prázdne zátvorky po ikonách
     if (!out && t.length > 30) out = t;
   });
   return out.length > 420 ? out.slice(0, 420).replace(/\s+\S*$/, '') + '…' : out;
@@ -189,6 +192,7 @@ for (const link of npcLinks) {
     const c = $(tr).children('td,th').map((__, x) => squash($(x).text())).get();
     if (c.length >= 2 && c[1] && c[1] !== 'n/a') likes.push([c[0], c[1], c[2] && c[2] !== 'n/a' ? c[2] : '']);
   });
+  drops.forEach((d) => { if (carried(name, d[0])) { d[2] = ''; d[3] = CARRIED; } });
   drops.forEach(([item, qty, rate, note]) => addSrc(item, 'drop', [name, rate, qty, note]));
   const type = stat.Type || [];
   const img = box.find('.section.images img').first().attr('src')?.match(/\/images\/(?:thumb\/)?([^/?]+)/)?.[1];
@@ -225,6 +229,13 @@ const craftable = new Set(recipes.filter((r) => !/Shimmer|Chlorophyte/.test(stat
 const ingredient = new Set(recipes.flatMap((r) => r[3].map((x) => x[0])));
 const GEAR = /(sword|blade|bow|repeater|gun|rifle|staff|wand|tome|book|whip|yoyo|spear|lance|flail|boomerang|launcher|pickaxe|axe|hammer|drill|chainsaw|helmet|mask|headgear|hood|hat|breastplate|chainmail|mail|plate|shirt|greaves|leggings|boots|wings|shield|charm|emblem|ring|amulet|necklace|glove|gauntlet|horseshoe|balloon|bottle|potion|hook|fragment|bar|ore|soul|arrow|bullet|saber|claymore|scythe|dagger|knife|claws|cloak|scarf|belt|watch|compass|mirror|phone)s?$/i;
 const GENERATED = / (Banner|Music Box)$|^Music Box \(/; // majú jednoduché pravidlo, netreba stránku
+// nábytok a dekorácie: stačí recept, stránku netreba
+const FURNITURE = /(Wall|Fence|Platform|Chair|Table|Work Bench|Bed|Bathtub|Bookcase|Candelabra|Candle|Chandelier|Chest|Clock|Door|Dresser|Lamp|Lantern|Piano|Sink|Sofa|Toilet|Vase|Block|Brick|Painting|Statue|Beam|Column|Fountain|Trophy|Relic|Kite|Cage|Jar|Wallpaper)\)?$/;
+const classGear = new Set();
+{
+  const $ = load('/wiki/Guide:Class_setups');
+  $?.('.guide-class-setups span.i a[title]').each((_, a) => classGear.add($(a).attr('title')));
+}
 const rank = (i) => {
   const it = items[i];
   if (!it.page || GENERATED.test(it.n)) return 9;
@@ -233,6 +244,7 @@ const rank = (i) => {
   if (!craftable.has(i) && !found) return 1;
   if (GEAR.test(it.n)) return 2;
   if (!craftable.has(i)) return 3;
+  if (classGear.has(it.n) || !FURNITURE.test(it.n)) return 4;
   return 9;
 };
 const order = items.map((_, i) => i).filter((i) => rank(i) < 9).sort((a, b) => rank(a) - rank(b) || a - b);
@@ -254,6 +266,11 @@ for (const it of items) {
       const ids = $(b).find('.section.ids li').filter((__, li) => $(li).text().includes('Item ID')).find('b').map((__, x) => Number($(x).text())).get();
       const s = {}; let types = [];
       $(b).find('.section.statistics table.stat tr').each((__, tr) => {
+        // popisok má niekedy zvlášť verziu pre PC a mobil – necháme prvú (PC)
+        const td = $(tr).children('td').first();
+        if (td.find('img[alt$="version"]').length && td.find('.gameText').length) td.html(td.find('.gameText').first().html());
+      });
+      $(b).find('.section.statistics table.stat tr').each((__, tr) => {
         const th = squash($(tr).children('th').first().text());
         const td = $(tr).children('td').first();
         if (th === 'Type') types = td.find('.tag').map((___, t) => squash($(t).text())).get();
@@ -271,7 +288,7 @@ for (const it of items) {
         const td = $(tr).children('td');
         if (td.length < 3) return;
         const who = td.eq(0).find('a[title]').last();
-        const entity = squash(who.text()) || squash(who.attr('title'));
+        const entity = (squash(who.text()) || squash(who.attr('title'))).replace(/(\S)\(/, '$1 (');
         const rate = statText($, td.eq(2));
         if (entity && rate) info.drops.push([entity, rate, statText($, td.eq(1))]);
       });
@@ -283,7 +300,8 @@ for (const it of items) {
   if (box) { if (Object.keys(box.s).length) it.s = box.s; if (box.types.length) it.t = box.types; }
   if (info.d) it.d = info.d;
   it.url = url.replace('https://terraria.wiki.gg/wiki/', '');
-  info.drops.forEach((row) => addSrc(it.n, 'drop', row));
+  info.drops.forEach(([who, rate, qty]) => addSrc(it.n, 'drop',
+    carried(who, it.n) ? [who, '', qty, CARRIED] : [who, rate, qty]));
 }
 console.log('predmety so stránkou', parsed);
 
