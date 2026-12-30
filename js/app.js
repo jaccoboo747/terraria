@@ -141,12 +141,15 @@ function makeHay(name, extra = '') {
 }
 /* slovenské koncovky: "krompace", "mecom" -> porovnávame kmeň */
 const stem = (t) => (t.length > 4 ? t.slice(0, t.length - (t.length > 6 ? 2 : 1)) : t);
+/* „mec“ je slovenské slovo (meč), nemá preto vyhrať začiatok anglického „Mechanical“ */
+const SK_WORDS = new Set([...SK.values()].flatMap((v) => v.split(/\s+/)));
 function score(hay, q, tokens) {
   if (hay.name === q) return 1000;
-  let s = hay.name.startsWith(q) ? 300 : hay.name.includes(q) ? 150 : 0;
+  let s = SK_WORDS.has(q) && !hay.words.includes(q) ? 0 : hay.name.startsWith(q) ? 300 : hay.name.includes(q) ? 150 : 0;
   for (const t of tokens) {
     if (hay.words.includes(t)) s += 40;
-    else if (hay.words.some((w) => w.startsWith(t))) s += 25;
+    else if (SK_WORDS.has(t) && hay.sk.includes(t)) s += 200;
+    else if (hay.words.some((w) => w.startsWith(t))) s += SK_WORDS.has(t) ? 5 : 25;
     else if (hay.name.includes(t) && t.length > 2) s += 10;
     else if (hay.sk.includes(t)) s += 30;
     else if (hay.sk.some((w) => w.startsWith(stem(t)))) s += 18;
@@ -177,7 +180,7 @@ function search(query) {
   const tokens = q.split(/\s+/).filter(Boolean);
   if (!tokens.length) return { items: [], mobs: [], guides: [] };
   const hits = INDEX.map((e) => [score(e.hay, q, tokens), e]).filter(([s]) => s > 0).sort((a, b) => b[0] + (b[1].boost || 0) - a[0] - (a[1].boost || 0));
-  const guides = INDEX.guides.map((g) => [tokens.every((t) => g.text.includes(stem(t))) ? (tokens.every((t) => g.t.includes(stem(t))) ? 2 : 1) : 0, g])
+  const guides = INDEX.guides.map((g) => [tokens.every((t) => g.text.includes(stem(t))) ? (tokens.every((t) => g.t.split(/[^a-z0-9]+/).includes(t)) ? 3 : tokens.every((t) => g.t.includes(stem(t))) ? 2 : 1) : 0, g])
     .filter(([s]) => s).sort((a, b) => b[0] - a[0]).map(([, g]) => g);
   return { items: hits.filter(([, e]) => e.kind === 'item').map(([, e]) => e.name), mobs: hits.filter(([, e]) => e.kind === 'mob').map(([, e]) => e.name), guides };
 }
